@@ -134,7 +134,11 @@ async function check(input: RunOptions): Promise<CheckResult> {
       statementRanges: location.format === 'istanbul',
     });
     verdict.notMeasured = [...changes.skipped, ...verdict.notMeasured].sort();
-    result.targets.push({ ...target, ...verdict, reproduce: reproduceCommand(target, flags) });
+    result.targets.push({
+      ...target,
+      ...verdict,
+      reproduce: reproduceCommand(target, flags, config),
+    });
   }
   if (result.targets.some((t) => !t.passed)) {
     result.status = 'fail';

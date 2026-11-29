@@ -24,17 +24,19 @@ export function settingFlags(options: Partial<CheckOptions>): string[] {
   return flags;
 }
 
-/** The one command that judges the same range again, without hook input. */
+/** The one command that judges the same range again with the same settings, without hook input. */
 export function reproduceCommand(
   target: { base: string; head: string },
   options: Partial<CheckOptions>,
+  config?: string,
 ): string {
   return [
-    'delta-coverage check --mode ci --base',
+    'npx --no-install delta-coverage check --mode ci --base',
     target.base,
     '--head',
     target.head,
     ...settingFlags(options),
+    ...(config ? ['--config', shellQuote(config)] : []),
   ].join(' ');
 }
 
