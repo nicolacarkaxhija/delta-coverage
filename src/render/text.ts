@@ -50,6 +50,10 @@ function targetLines(target: TargetResult, threshold: string): string[] {
       `Warning: not in the coverage report though they should be: ${target.warnings.join(', ')}`,
     );
   if (target.notMeasured.length > 0) out.push(`Not measured: ${target.notMeasured.join(', ')}`);
+  if (target.notJudged > 0)
+    out.push(
+      `${target.notJudged} changed line${target.notJudged === 1 ? '' : 's'} not judged: lcov has no statement ranges or branch locations; add the json reporter`,
+    );
   const branches = ratio(target.branches.taken, target.branches.total, 'branches taken');
   const lines = ratio(target.lines.covered, target.lines.total, 'changed lines covered');
   out.push(`${target.passed ? 'PASS' : 'FAIL'}: ${lines}, ${branches}${threshold}`);
@@ -63,7 +67,7 @@ export function renderText(result: CheckResult): { out: string[]; err: string[] 
     return { out: [], err: [`delta-coverage: cannot judge: ${result.message}`] };
   if (result.status === 'usage-error')
     return { out: [], err: [`delta-coverage: ${result.message}; see delta-coverage --help`] };
-  const out: string[] = [];
+  const out: string[] = result.report?.note ? [result.report.note] : [];
   result.skipped.forEach((s) => out.push(`Skipped ${s.ref}: ${s.reason}`));
   if (result.targets.length === 0) out.push('PASS: nothing to judge');
   const threshold = result.threshold ?? 100;

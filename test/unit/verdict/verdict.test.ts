@@ -15,7 +15,7 @@ function coverage(
     branches: new Map(
       Object.entries(branches).map(([l, hits]) => [
         Number(l),
-        hits.map((h, index) => ({ block: '0', index, hits: h })),
+        hits.map((h, index) => ({ block: `L${l}`, index, hits: h })),
       ]),
     ),
   };
@@ -55,13 +55,58 @@ describe('judge', () => {
             { line: 1, arm: 2, arms: 2 },
             { line: 3, arm: 1, arms: 1 },
           ],
+          notJudgedLines: [],
         },
       ],
       lines: { covered: 1, total: 2 },
       branches: { taken: 1, total: 3 },
       notMeasured: [],
       warnings: [],
+      notJudged: 0,
     });
+  });
+
+  it('counts an arm that spans several changed lines once, by its position in its branch point', () => {
+    const arm = (index: number, hits: number) => ({ block: 'b1', index, hits });
+    const model: CoverageModel = new Map([
+      [
+        'a.js',
+        {
+          lines: new Map([[1, 1]]),
+          branches: new Map([
+            [1, [arm(0, 1)]],
+            [2, [arm(2, 0)]],
+            [3, [arm(2, 0)]],
+          ]),
+        },
+      ],
+    ]);
+    const verdict = judge(
+      changed({ 'a.js': [1, 2, 3] }),
+      model,
+      byName({ 'a.js': 'measured' }),
+      STRICT,
+    );
+    expect([verdict.branches, verdict.files[0].untakenBranches]).toEqual([
+      { taken: 1, total: 2 },
+      [{ line: 2, arm: 3, arms: 3 }],
+    ]);
+  });
+
+  it('counts the changed code lines a statement start report has no record for', () => {
+    const model: CoverageModel = new Map([['a.js', coverage({ 1: 1 })]]);
+    const changes = changed({
+      'a.js': [
+        [1, 'run();'],
+        [2, '  label: name.trim()'],
+        [3, '  });'],
+      ],
+    });
+    const classify = byName({ 'a.js': 'measured' });
+    expect(judge(changes, model, classify, { ...STRICT, statementRanges: false }).notJudged).toBe(
+      1,
+    );
+    expect(judge(changes, model, classify, STRICT).notJudged).toBe(0);
   });
 
   it('ignores branches when they are switched off', () => {
@@ -129,6 +174,7 @@ describe('judge', () => {
         branches: { taken: 0, total: 0 },
         uncoveredLines: [1, 3],
         untakenBranches: [],
+        notJudgedLines: [],
       },
     ]);
   });

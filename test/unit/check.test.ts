@@ -96,7 +96,7 @@ describe('writeStamp', () => {
     expect(both.file).toBe(path.join(repo.dir, 'coverage', 'delta-stamp.json'));
     expect(both.stamp?.reports.map((r) => r.path)).toEqual(['coverage-final.json', 'lcov.info']);
     const named = await writeStamp({ cwd: repo.dir, report: 'coverage/lcov.info', exitCode: 0 });
-    expect(named.stamp?.reports.map((r) => r.path)).toEqual(['lcov.info']);
+    expect(named.stamp?.reports.map((r) => r.path)).toEqual(['lcov.info', 'coverage-final.json']);
   });
 
   it('refuses without a report', async () => {

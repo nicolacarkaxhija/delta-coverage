@@ -15,6 +15,7 @@ const TARGET: TargetResult = {
       lines: { covered: 1, total: 4 },
       branches: { taken: 1, total: 3 },
       uncoveredLines: [3, 4, 5],
+      notJudgedLines: [],
       untakenBranches: [
         { line: 7, arm: 2, arms: 2 },
         { line: 9, arm: 1, arms: 1 },
@@ -26,6 +27,7 @@ const TARGET: TargetResult = {
       lines: { covered: 1, total: 1 },
       branches: { taken: 0, total: 1 },
       uncoveredLines: [],
+      notJudgedLines: [],
       untakenBranches: [{ line: 2, arm: 1, arms: 1 }],
     },
     {
@@ -34,6 +36,7 @@ const TARGET: TargetResult = {
       lines: { covered: 0, total: 2 },
       branches: { taken: 0, total: 0 },
       uncoveredLines: [1, 3],
+      notJudgedLines: [],
       untakenBranches: [],
     },
     {
@@ -42,6 +45,7 @@ const TARGET: TargetResult = {
       lines: { covered: 1, total: 1 },
       branches: { taken: 0, total: 0 },
       uncoveredLines: [],
+      notJudgedLines: [],
       untakenBranches: [],
     },
   ],
@@ -49,6 +53,7 @@ const TARGET: TargetResult = {
   branches: { taken: 1, total: 4 },
   notMeasured: ['README.md'],
   warnings: ['lib/late.js'],
+  notJudged: 0,
 };
 
 const base = (over: Partial<CheckResult>): CheckResult => ({
@@ -87,6 +92,29 @@ describe('renderText', () => {
       ],
       err: [],
     });
+  });
+
+  it('puts the report note first and counts the lines the report cannot judge', () => {
+    const one = { ...TARGET, passed: true, files: [], notMeasured: [], warnings: [], notJudged: 1 };
+    const two = { ...one, notJudged: 2 };
+    expect(
+      renderText(
+        base({
+          status: 'pass',
+          exitCode: 0,
+          targets: [one, two],
+          report: { file: 'c/coverage-final.json', format: 'istanbul', note: 'Read the JSON' },
+        }),
+      ).out,
+    ).toEqual([
+      'Read the JSON',
+      'feature/x (hhhhhhhhhhhh, base bbbbbbbbbbbb)',
+      '1 changed line not judged: lcov has no statement ranges or branch locations; add the json reporter',
+      'PASS: 3 of 7 changed lines covered, 1 of 4 branches taken',
+      'feature/x (hhhhhhhhhhhh, base bbbbbbbbbbbb)',
+      '2 changed lines not judged: lcov has no statement ranges or branch locations; add the json reporter',
+      'PASS: 3 of 7 changed lines covered, 1 of 4 branches taken',
+    ]);
   });
 
   it('names a threshold below 100 and keeps a passing result short', () => {

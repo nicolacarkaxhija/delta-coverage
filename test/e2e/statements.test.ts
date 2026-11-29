@@ -42,6 +42,8 @@ interface Edit {
   to: string;
   /** What a report with statement ranges and branch locations finds. */
   precise: string;
+  /** What c8 finds from V8 data, or null where V8 records nothing to find. */
+  v8: string | null;
 }
 
 const EDITS: Edit[] = [
@@ -50,24 +52,28 @@ const EDITS: Edit[] = [
     from: '    label: product.name\n',
     to: '    label: product.name.trim()\n',
     precise: 'lib/view.js:6 not covered',
+    v8: 'lib/view.js:6 not covered',
   },
   {
     id: 'LN02 one line callback that never runs',
     from: 'function (i) { return i.name; }',
     to: 'function (i) { return i.name.trim(); }',
     precise: 'lib/view.js:11 not covered',
+    v8: null,
   },
   {
     id: 'BR01 alternate line of a multi line ternary, never taken',
     from: "    : 'single';",
     to: "    : 'one';",
     precise: 'lib/view.js:18 branch 2 of 2 not taken',
+    v8: 'lib/view.js:18 branch 1 of 1 not taken',
   },
   {
     id: 'BR03 new case, never taken',
     from: "    case 'a':\n",
     to: "    case 'b':\n    case 'a':\n",
     precise: 'lib/view.js:20 branch 1 of 3 not taken',
+    v8: 'lib/view.js:20 branch 1 of 1 not taken',
   },
 ];
 
@@ -93,8 +99,9 @@ describe.each(EDITS)('$id', (edit) => {
     const p = project(tool, [reporter], edit);
     await p.test();
     const run = await p.cli([]);
-    expect(run.out).toContain(edit.precise);
-    expect(run.code).toBe(1);
+    const expected = tool === 'nyc' ? edit.precise : edit.v8;
+    if (expected === null) expect(run.code).toBe(0);
+    else expect([run.code, run.out]).toEqual([1, expect.stringContaining(expected)]);
   });
 
   it('prefers the JSON next to an nyc lcov report and says so', async () => {

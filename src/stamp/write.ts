@@ -29,7 +29,7 @@ export interface StampResult {
 
 function reportFiles(cwd: string, options: CheckOptions): string[] {
   const located = locateReport({ cwd, ...options });
-  if (options.report) return [located.file];
+  if (options.report) return [...new Set([path.resolve(cwd, options.report), located.file])];
   const dir = path.dirname(located.file);
   return AUTO_DETECT.map((c) => path.join(dir, c.name)).filter((file) => fs.existsSync(file));
 }

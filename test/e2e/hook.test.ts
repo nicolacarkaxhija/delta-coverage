@@ -76,7 +76,7 @@ describe('a real pre-push hook running the built CLI', () => {
     p.git('checkout', '-q', 'feature/clean');
     const run = push(p, 'origin', 'feature/untested');
     expect(run.code).not.toBe(0);
-    expect(run.output).toContain('lib/pack.js:19 not covered');
+    expect(run.output).toContain('lib/pack.js:18-19 not covered');
   });
 
   it('PP09b blocks a push whose hook drops standard input', async () => {

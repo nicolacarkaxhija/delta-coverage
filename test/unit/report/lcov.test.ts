@@ -37,6 +37,25 @@ describe('readLcov', () => {
     ]);
   });
 
+  it('makes the start line of a function that never ran not covered', () => {
+    const text = [
+      'SF:a.js',
+      'FN:1,run',
+      'FN:4,6,(anonymous_1)',
+      'FN:8,never',
+      'FNDA:2,run',
+      'FNDA:0,(anonymous_1)',
+      'DA:1,2',
+      'DA:4,2',
+      'end_of_record',
+    ].join('\n');
+    expect([...readLcov(text)[0].lines]).toEqual([
+      [1, 2],
+      [4, 0],
+      [8, 0],
+    ]);
+  });
+
   it('ignores records outside a file section', () => {
     expect(readLcov('DA:1,1\nBRDA:1,0,0,1\nend_of_record\n')).toEqual([]);
   });

@@ -155,7 +155,7 @@ describe('pre-push mode', () => {
     p.git('checkout', '-q', 'feature/clean');
     const run = await p.cli(['--mode', 'pre-push'], { stdin: pushLine(p, 'feature/untested') });
     expect(run.code).toBe(1);
-    expect(run.out).toContain('lib/pack.js:19 not covered');
+    expect(run.out).toContain('lib/pack.js:18-19 not covered');
   });
 
   it('judges only the new commits of a branch that exists on the remote', async () => {

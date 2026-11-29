@@ -12,6 +12,8 @@ export type ReportFormat = 'istanbul' | 'lcov';
 export interface ReportLocation {
   file: string;
   format: ReportFormat;
+  /** Says why a different report than the one asked for is read. */
+  note?: string;
 }
 
 export interface ReportQuery {
@@ -42,13 +44,26 @@ function sniff(file: string): ReportFormat {
   return fs.readFileSync(file, 'utf8').trimStart().startsWith('{') ? 'istanbul' : 'lcov';
 }
 
+const JSON_REPORT = 'coverage-final.json';
+
+/** An lcov report gives way to the Istanbul JSON next to it, which keeps statement ranges and branch locations. */
+function preferJson(location: ReportLocation): ReportLocation {
+  const json = path.join(path.dirname(location.file), JSON_REPORT);
+  if (location.format !== 'lcov' || !fs.existsSync(json)) return location;
+  return {
+    file: json,
+    format: 'istanbul',
+    note: `Read ${JSON_REPORT} instead of ${path.basename(location.file)}: lcov has no statement ranges or branch locations`,
+  };
+}
+
 /** Finds the report to read: the named file, or the first auto detected one. */
 export function locateReport(query: ReportQuery): ReportLocation {
   if (query.report) {
     const file = path.resolve(query.cwd, query.report);
     if (!fs.existsSync(file))
       throw cannotJudge(`no coverage report at ${query.report}; run the tests with coverage first`);
-    return { file, format: query.format === 'auto' ? sniff(file) : query.format };
+    return preferJson({ file, format: query.format === 'auto' ? sniff(file) : query.format });
   }
   const dir = path.resolve(query.cwd, query.coverageDir);
   const candidates = AUTO_DETECT.filter(
@@ -56,7 +71,7 @@ export function locateReport(query: ReportQuery): ReportLocation {
   );
   for (const candidate of candidates) {
     const file = path.join(dir, candidate.name);
-    if (fs.existsSync(file)) return { file, format: candidate.format };
+    if (fs.existsSync(file)) return preferJson({ file, format: candidate.format });
   }
   const names = candidates.map((c) => c.name).join(' or ');
   throw cannotJudge(

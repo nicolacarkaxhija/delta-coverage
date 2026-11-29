@@ -42,7 +42,7 @@ export interface CheckResult {
   message?: string;
   targets: TargetResult[];
   skipped: SkippedRef[];
-  report?: { file: string; format: ReportFormat };
+  report?: { file: string; format: ReportFormat; note?: string };
   threshold?: number;
   /** Where the globs for files that should be measured came from, if anywhere. */
   measuredSet?: string;
@@ -137,7 +137,10 @@ async function check(input: RunOptions): Promise<CheckResult> {
       ignoreWhitespace: options.ignoreWhitespace,
       relevant: (file) => classify(file) !== 'unmeasured',
     });
-    const verdict = judge(changes.lines, report.model, classify, options);
+    const verdict = judge(changes.lines, report.model, classify, {
+      ...options,
+      statementRanges: location.format === 'istanbul',
+    });
     verdict.notMeasured = [...changes.skipped, ...verdict.notMeasured].sort();
     result.targets.push({ ...target, ...verdict, reproduce: reproduceCommand(target, flags) });
   }

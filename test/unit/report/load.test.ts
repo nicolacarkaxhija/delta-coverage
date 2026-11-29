@@ -33,7 +33,11 @@ describe('locateReport', () => {
       file: path.join(dir, 'coverage', 'coverage-final.json'),
       format: 'istanbul',
     });
-    expect(locateReport({ cwd: dir, coverageDir: 'coverage', format: 'lcov' }).format).toBe('lcov');
+    expect(locateReport({ cwd: dir, coverageDir: 'coverage', format: 'lcov' })).toEqual({
+      file: path.join(dir, 'coverage', 'coverage-final.json'),
+      format: 'istanbul',
+      note: 'Read coverage-final.json instead of lcov.info: lcov has no statement ranges or branch locations',
+    });
   });
 
   it('says what it looked for when no report is there', () => {

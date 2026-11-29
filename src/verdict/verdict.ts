@@ -1,4 +1,5 @@
 import type { ChangeSet } from '@/git/changes';
+import type { AddedLine } from '@/git/diff';
 import type { CoverageModel, FileCoverage } from '@/report/model';
 import type { Measurement } from '@/measure/measured';
 import { isCodeLine } from '@/verdict/code-line';
@@ -9,11 +10,14 @@ export interface VerdictRules {
   threshold: number;
   branches: boolean;
   onMissingCoverage: MissingPolicy;
+  /** False for a report that records lines by statement start only, such as lcov. */
+  statementRanges?: boolean;
 }
 
 export interface UntakenBranch {
+  /** The first changed line the arm covers. */
   line: number;
-  /** Position of the arm among the arms on its line, from 1. */
+  /** Position of the arm in its branch point, from 1. */
   arm: number;
   arms: number;
 }
@@ -25,6 +29,8 @@ export interface FileVerdict {
   branches: { taken: number; total: number };
   uncoveredLines: number[];
   untakenBranches: UntakenBranch[];
+  /** Changed code lines the report has no record for, when it records statement starts only. */
+  notJudgedLines: number[];
 }
 
 export interface Verdict {
@@ -34,19 +40,31 @@ export interface Verdict {
   branches: { taken: number; total: number };
   notMeasured: string[];
   warnings: string[];
+  notJudged: number;
 }
 
 function meets(part: number, total: number, threshold: number): boolean {
   return part * 100 >= threshold * total;
 }
 
+function armCounts(coverage: FileCoverage): Map<string, number> {
+  const counts = new Map<string, number>();
+  coverage.branches.forEach((arms) =>
+    arms.forEach((arm) =>
+      counts.set(arm.block, Math.max(counts.get(arm.block) ?? 0, arm.index + 1)),
+    ),
+  );
+  return counts;
+}
+
 function judgeMeasured(
   file: string,
-  changed: number[],
+  changed: AddedLine[],
   coverage: FileCoverage,
-  branches: boolean,
+  rules: VerdictRules,
 ): FileVerdict {
-  const lines = changed.filter((line) => coverage.lines.has(line));
+  const numbers = changed.map((l) => l.line);
+  const lines = numbers.filter((line) => coverage.lines.has(line));
   const uncoveredLines = lines.filter((line) => coverage.lines.get(line) === 0);
   const verdict: FileVerdict = {
     path: file,
@@ -55,14 +73,27 @@ function judgeMeasured(
     branches: { taken: 0, total: 0 },
     uncoveredLines,
     untakenBranches: [],
+    notJudgedLines:
+      rules.statementRanges === false
+        ? changed.filter((l) => !coverage.lines.has(l.line) && /\w/.test(l.text)).map((l) => l.line)
+        : [],
   };
-  for (const line of branches ? changed : []) {
-    const arms = coverage.branches.get(line) ?? [];
-    arms.forEach((arm, i) => {
+  const counts = armCounts(coverage);
+  const seen = new Set<string>();
+  for (const line of rules.branches ? numbers : []) {
+    for (const arm of coverage.branches.get(line) ?? []) {
+      const key = `${arm.block}:${arm.index}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       verdict.branches.total += 1;
       if (arm.hits > 0) verdict.branches.taken += 1;
-      else verdict.untakenBranches.push({ line, arm: i + 1, arms: arms.length });
-    });
+      else
+        verdict.untakenBranches.push({
+          line,
+          arm: arm.index + 1,
+          arms: counts.get(arm.block) as number,
+        });
+    }
   }
   return verdict;
 }
@@ -75,6 +106,7 @@ function judgeMissing(file: string, changed: number[]): FileVerdict {
     branches: { taken: 0, total: 0 },
     uncoveredLines: changed,
     untakenBranches: [],
+    notJudgedLines: [],
   };
 }
 
@@ -96,20 +128,25 @@ export function judge(
     branches: { taken: 0, total: 0 },
     notMeasured: [],
     warnings: [],
+    notJudged: 0,
   };
   for (const [file, added] of [...changes].sort((x, y) => x[0].localeCompare(y[0]))) {
     const kind = classify(file);
-    const code = added.filter((l) => isCodeLine(l.text)).map((l) => l.line);
+    const code = added.filter((l) => isCodeLine(l.text));
     let result: FileVerdict;
     if (kind === 'measured') {
-      result = judgeMeasured(file, code, model.get(file) as FileCoverage, rules.branches);
+      result = judgeMeasured(file, code, model.get(file) as FileCoverage, rules);
     } else if (kind === 'expected' && rules.onMissingCoverage === 'fail') {
-      result = judgeMissing(file, code);
+      result = judgeMissing(
+        file,
+        code.map((l) => l.line),
+      );
     } else {
       if (kind === 'expected' && rules.onMissingCoverage === 'warn') verdict.warnings.push(file);
       else verdict.notMeasured.push(file);
       continue;
     }
+    verdict.notJudged += result.notJudgedLines.length;
     if (result.lines.total === 0 && result.branches.total === 0) continue;
     verdict.files.push(result);
     verdict.lines.covered += result.lines.covered;
