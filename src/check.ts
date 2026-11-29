@@ -58,6 +58,9 @@ export async function repositoryRoot(cwd: string): Promise<string> {
   }
 }
 
+const NO_INPUT =
+  "no pre-push input; the hook runner did not pass git's standard input to the check";
+
 async function resolveTargets(
   git: GitRunner,
   options: CheckOptions,
@@ -66,11 +69,9 @@ async function resolveTargets(
   const settings = { remote: options.remote, target: options.target };
   if (options.mode === 'ci') return resolveCi(git, options.base, options.head);
   if (options.mode === 'pre-push') {
-    return resolvePrePush(
-      git,
-      typeof input === 'function' ? await input() : (input as string),
-      settings,
-    );
+    const text = typeof input === 'function' ? await input() : (input as string);
+    if (text.trim() === '' && options.onEmptyInput === 'cannot-judge') throw cannotJudge(NO_INPUT);
+    return resolvePrePush(git, text, settings);
   }
   return resolveBranch(git, settings);
 }

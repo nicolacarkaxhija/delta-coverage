@@ -44,6 +44,7 @@ export const FLAGS: Readonly<Record<string, Flag>> = {
   stamp: { key: 'stamp', kind: 'string', commands: CHECK },
   'ignore-whitespace': { key: 'ignoreWhitespace', kind: 'boolean', commands: CHECK },
   'test-command': { key: 'testCommand', kind: 'string', commands: CHECK },
+  'on-empty-input': { key: 'onEmptyInput', kind: 'string', commands: CHECK },
   config: { key: 'config', kind: 'string', commands: BOTH },
   json: { key: 'json', kind: 'boolean', commands: BOTH },
   debug: { key: 'debug', kind: 'boolean', commands: BOTH },

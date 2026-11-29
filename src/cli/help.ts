@@ -20,6 +20,8 @@ Check options (each also works as a key in .deltarc.json):
   --no-stamp                          same as --stamp ignore
   --no-ignore-whitespace              charge whitespace only edits
   --test-command <command>            named in the remedy when the report cannot be trusted
+  --on-empty-input <cannot-judge|pass>
+                                      pre-push input without a ref line (default cannot-judge)
   --config <file>                     config file to read instead of searching
   --json                              print the result as JSON
   --debug                             print stack traces

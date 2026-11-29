@@ -4,6 +4,7 @@ import type { MissingPolicy } from '@/verdict/verdict';
 
 export type Mode = 'branch' | 'pre-push' | 'ci';
 export type StampPolicy = 'required' | 'optional' | 'ignore';
+export type EmptyInputPolicy = 'cannot-judge' | 'pass';
 
 /** Every setting of the check; config files and CLI flags use the same names. */
 export interface CheckOptions {
@@ -24,6 +25,7 @@ export interface CheckOptions {
   stamp?: StampPolicy;
   ignoreWhitespace: boolean;
   testCommand?: string;
+  onEmptyInput: EmptyInputPolicy;
 }
 
 type Kind = 'string' | 'number' | 'boolean' | 'list' | readonly string[];
@@ -46,6 +48,7 @@ export const SCHEMA: Readonly<Record<keyof CheckOptions, Kind>> = {
   stamp: ['required', 'optional', 'ignore'],
   ignoreWhitespace: 'boolean',
   testCommand: 'string',
+  onEmptyInput: ['cannot-judge', 'pass'],
 };
 
 export const DEFAULTS: CheckOptions = {
@@ -57,6 +60,7 @@ export const DEFAULTS: CheckOptions = {
   branches: true,
   onMissingCoverage: 'fail',
   ignoreWhitespace: true,
+  onEmptyInput: 'cannot-judge',
 };
 
 /** Stamp policy when none is set: a pipeline usually makes the report in the same job. */
