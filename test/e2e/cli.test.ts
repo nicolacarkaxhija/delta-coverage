@@ -41,7 +41,7 @@ describe('command line contract', () => {
       files: [{ path: 'lib/pack.js', uncoveredLines: [15] }],
     });
     expect(result.targets[0].reproduce).toMatch(
-      /^delta-coverage check --mode ci --base [0-9a-f]{40} --head [0-9a-f]{40}$/,
+      /^npx --no-install delta-coverage check --mode ci --base [0-9a-f]{40} --head [0-9a-f]{40}$/,
     );
   });
 
@@ -52,7 +52,7 @@ describe('command line contract', () => {
     await p.test();
     const first = await p.cli(['--json']);
     const command = JSON.parse(first.out).targets[0].reproduce as string;
-    const again = await p.cli(command.split(' ').slice(1));
+    const again = await p.cli(command.split(' ').slice(3));
     expect(again.code).toBe(1);
     expect(again.out).toContain('lib/pack.js:15 not covered');
   });

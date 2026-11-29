@@ -26,7 +26,7 @@ describe.each(TOOLS)('changed lines measured by %s', (tool) => {
     expect(run.out).toContain('lib/pack.js:15 not covered');
     expect(run.out).toContain('FAIL: 0 of 1 changed lines covered');
     expect(run.out).toMatch(
-      /Reproduce: delta-coverage check --mode ci --base [0-9a-f]{40} --head [0-9a-f]{40} --threshold 60/,
+      /Reproduce: npx --no-install delta-coverage check --mode ci --base [0-9a-f]{40} --head [0-9a-f]{40} --threshold 60/,
     );
   });
 

@@ -99,4 +99,35 @@ describe('a real pre-push hook running the built CLI', () => {
     expect(Date.now() - started).toBeLessThan(10000);
     child.stdin.destroy();
   });
+
+  it('RP01 reproduces a verdict by running the printed line in a shell, config file included', async () => {
+    const p = withHook();
+    p.git('checkout', '-q', 'feature/untested');
+    p.write('conf/delta.json', JSON.stringify({ coverageDir: 'out' }));
+    p.commit('chore: config');
+    p.coverage();
+    fs.renameSync(path.join(p.dir, 'coverage'), path.join(p.dir, 'out'));
+    const stamped = await p.cli([
+      'stamp',
+      '--exit-code',
+      '0',
+      '--complete',
+      '--config',
+      'conf/delta.json',
+    ]);
+    expect(stamped.code).toBe(0);
+    const first = await p.cli(['--config', 'conf/delta.json']);
+    expect(first.code).toBe(1);
+    const line = first.out.split('\n').find((l) => l.startsWith('Reproduce: ')) as string;
+    fs.mkdirSync(path.join(p.dir, 'node_modules', '.bin'), { recursive: true });
+    fs.symlinkSync(CLI, path.join(p.dir, 'node_modules', '.bin', 'delta-coverage'));
+    const again = spawnSync('sh', ['-c', line.slice('Reproduce: '.length)], {
+      cwd: p.dir,
+      encoding: 'utf8',
+    });
+    expect([again.status, again.stdout]).toEqual([
+      1,
+      expect.stringContaining('lib/pack.js:18-19 not covered'),
+    ]);
+  });
 });

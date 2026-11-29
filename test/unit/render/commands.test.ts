@@ -35,9 +35,14 @@ describe('settingFlags', () => {
 });
 
 describe('reproduceCommand', () => {
-  it('names the resolved range in ci mode plus the passed settings', () => {
+  it('names the local binary, the resolved range in ci mode, the passed settings and the config file', () => {
     expect(reproduceCommand({ base: 'b1', head: 'h1' }, { report: 'out/lcov.info' })).toBe(
-      'delta-coverage check --mode ci --base b1 --head h1 --report out/lcov.info',
+      'npx --no-install delta-coverage check --mode ci --base b1 --head h1 --report out/lcov.info',
+    );
+    expect(
+      reproduceCommand({ base: 'b1', head: 'h1' }, { threshold: 90 }, 'conf/my delta.json'),
+    ).toBe(
+      "npx --no-install delta-coverage check --mode ci --base b1 --head h1 --threshold 90 --config 'conf/my delta.json'",
     );
   });
 });
