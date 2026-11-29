@@ -1,6 +1,17 @@
-import { toRanges } from '@/git/blame';
 import type { CheckResult, TargetResult } from '@/check';
 import type { FileVerdict } from '@/verdict/verdict';
+
+/** Groups sorted line numbers into inclusive `[start, end]` ranges. */
+export function toRanges(numbers: number[]): Array<[number, number]> {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const ranges: Array<[number, number]> = [];
+  for (const n of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else ranges.push([n, n]);
+  }
+  return ranges;
+}
 
 /** Formats line numbers as compact ranges: 3-5, 9. */
 export function formatLines(lines: number[]): string {

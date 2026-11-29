@@ -1,8 +1,8 @@
 import { spawn } from 'child_process';
 
-/** Runs git with arguments and resolves with its standard output. */
+/** Runs git with arguments, optionally writing input to its standard input, and resolves with its standard output. */
 export interface GitRunner {
-  run(args: string[]): Promise<string>;
+  run(args: string[], input?: string): Promise<string>;
 }
 
 const FIXED_CONFIG = ['-c', 'core.quotePath=false', '-c', 'color.ui=false'];
@@ -10,7 +10,7 @@ const FIXED_CONFIG = ['-c', 'core.quotePath=false', '-c', 'color.ui=false'];
 /** A runner that spawns git in a directory; output is streamed, so its size is unbounded. */
 export function createGitRunner(cwd: string, binary = 'git'): GitRunner {
   return {
-    run(args) {
+    run(args, input) {
       return new Promise((resolve, reject) => {
         const child = spawn(binary, [...FIXED_CONFIG, ...args], { cwd });
         const out: Buffer[] = [];
@@ -26,6 +26,8 @@ export function createGitRunner(cwd: string, binary = 'git'): GitRunner {
           const detail = Buffer.concat(err).toString('utf8').trim().split('\n')[0];
           reject(new Error(`git ${args[0]} failed: ${detail}`));
         });
+        child.stdin.on('error', () => undefined);
+        child.stdin.end(input);
       });
     },
   };

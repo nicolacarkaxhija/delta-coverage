@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLines, renderJson, renderText } from '@/render/text';
+import { formatLines, renderJson, renderText, toRanges } from '@/render/text';
 import type { CheckResult, TargetResult } from '@/check';
 
 const TARGET: TargetResult = {
@@ -129,5 +129,16 @@ describe('renderJson', () => {
       targets: [],
       skipped: [],
     });
+  });
+});
+
+describe('toRanges', () => {
+  it('groups unsorted, repeated numbers into inclusive ranges', () => {
+    expect(toRanges([9, 3, 4, 5, 3, 12])).toEqual([
+      [3, 5],
+      [9, 9],
+      [12, 12],
+    ]);
+    expect(toRanges([])).toEqual([]);
   });
 });

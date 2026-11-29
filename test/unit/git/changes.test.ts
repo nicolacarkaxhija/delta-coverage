@@ -1,103 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { collectChanges, ownCommits } from '@/git/changes';
-import { fakeGit } from '../../support/fake-git';
+import { collectChanges, type ChangeQuery } from '@/git/changes';
+import { createGitRunner } from '@/git/runner';
+import { makeRepo, type Repo } from '../../support/repo';
 
-const OWN = 'a'.repeat(40);
-const MERGE = 'c'.repeat(40);
-const FOREIGN = 'f'.repeat(40);
-const DIFF_FLAGS =
-  'diff -U0 -M --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/';
+const TEN = Array.from({ length: 10 }, (_, i) => `line${i + 1}();`).join('\n') + '\n';
 
-const DIFF = [
-  'diff --git a/lib/a.js b/lib/a.js',
-  '--- a/lib/a.js',
-  '+++ b/lib/a.js',
-  '@@ -1,0 +2,3 @@',
-  '+own();',
-  '+merged();',
-  '+resolved();',
-  'diff --git a/README.md b/README.md',
-  '--- a/README.md',
-  '+++ b/README.md',
-  '@@ -1 +1 @@',
-  '-old',
-  '+new',
-].join('\n');
+let repo: Repo;
+let base: string;
 
-const BLAME = [
-  `${OWN} 1 2 1`,
-  '\town();',
-  `${FOREIGN} 1 3 1`,
-  '\tmerged();',
-  `${MERGE} 4 4 1`,
-  '\tresolved();',
-].join('\n');
+function setup(): void {
+  repo = makeRepo();
+  repo.write('a.js', TEN);
+  repo.write('notes.md', 'notes\n');
+  base = repo.commit('chore: start');
+}
 
-describe('ownCommits', () => {
-  it('lists the first parent chain from head back to base', async () => {
-    const git = fakeGit({ 'rev-list --first-parent base..head': `${OWN}\n${MERGE}\n` });
-    expect([...(await ownCommits(git, 'base', 'head'))]).toEqual([OWN, MERGE]);
+async function collect(query: Partial<ChangeQuery> = {}) {
+  const changes = await collectChanges(createGitRunner(repo.dir), {
+    base,
+    head: repo.git('rev-parse', 'HEAD'),
+    ignoreWhitespace: true,
+    relevant: (file) => file.endsWith('.js'),
+    ...query,
   });
-});
+  return { lines: Object.fromEntries(changes.lines), skipped: changes.skipped };
+}
 
 describe('collectChanges', () => {
-  it('keeps the lines traced to own commits, including merge resolutions, and lists files it did not trace', async () => {
-    const git = fakeGit({
-      'rev-list --first-parent base..head': `${OWN}\n${MERGE}\n`,
-      [`${DIFF_FLAGS} -w base head`]: DIFF,
-      'blame --porcelain -w -M -C -L 2,4 base..head -- lib/a.js': BLAME,
-    });
-    const changes = await collectChanges(git, {
-      base: 'base',
-      head: 'head',
-      ignoreWhitespace: true,
-      relevant: (file) => file.endsWith('.js'),
-    });
-    expect([...changes.lines]).toEqual([
-      [
-        'lib/a.js',
-        [
-          { line: 2, text: 'own();' },
-          { line: 4, text: 'resolved();' },
+  it('returns nothing for an empty range', async () => {
+    setup();
+    expect(await collect()).toEqual({ lines: {}, skipped: [] });
+  });
+
+  it('follows own lines through later edits, renames and deletes, and lists irrelevant files', async () => {
+    setup();
+    repo.write('a.js', TEN.replace('line2();', 'line2();\nadded();'));
+    repo.write('b.js', 'b();\n');
+    repo.write('notes.md', 'notes, more\n');
+    repo.commit('feat: added');
+    repo.write('a.js', `first();\n${repo.read('a.js').replace('line5();\n', '')}`);
+    repo.git('mv', 'a.js', 'c.js');
+    repo.git('rm', '-q', 'b.js');
+    repo.commit('refactor: rename');
+    expect(await collect()).toEqual({
+      lines: {
+        'c.js': [
+          { line: 1, text: 'first();' },
+          { line: 4, text: 'added();' },
         ],
+      },
+      skipped: ['notes.md'],
+    });
+  });
+
+  it('charges whitespace only edits when asked', async () => {
+    setup();
+    repo.write('a.js', TEN.replace('line3();', '  line3();'));
+    repo.commit('style: indent');
+    expect((await collect()).lines).toEqual({});
+    expect((await collect({ ignoreWhitespace: false })).lines).toEqual({
+      'a.js': [{ line: 3, text: '  line3();' }],
+    });
+  });
+
+  it('charges a merge only for the lines it writes itself', async () => {
+    setup();
+    repo.git('checkout', '-q', '-b', 'other');
+    repo.write('a.js', TEN.replace('line9();', 'theirs();'));
+    repo.commit('feat: theirs');
+    repo.git('checkout', '-q', 'main');
+    repo.write('a.js', TEN.replace('line1();', 'mine();'));
+    repo.commit('feat: mine');
+    repo.git('merge', '-q', '--no-ff', '--no-commit', 'other');
+    repo.write('a.js', repo.read('a.js').replace('line5();', 'resolved();'));
+    repo.commit('merge: other');
+    expect((await collect()).lines).toEqual({
+      'a.js': [
+        { line: 1, text: 'mine();' },
+        { line: 5, text: 'resolved();' },
       ],
-    ]);
-    expect(changes.skipped).toEqual(['README.md']);
+    });
   });
 
-  it('compares whitespace when asked and drops a file whose lines all come from elsewhere', async () => {
-    const git = fakeGit({
-      'rev-list --first-parent base..head': `${OWN}\n`,
-      [`${DIFF_FLAGS} base head`]: DIFF,
-      'blame --porcelain -M -C -L 2,4 base..head -- lib/a.js': [
-        `${FOREIGN} 1 2 3`,
-        '\tx',
-        `${FOREIGN} 2 3`,
-        '\ty',
-        `${FOREIGN} 3 4`,
-        '\tz',
-      ].join('\n'),
-      'blame --porcelain -M -C -L 1,1 base..head -- README.md': `${FOREIGN} 1 1 1\n\tnew`,
-    });
-    const changes = await collectChanges(git, {
-      base: 'base',
-      head: 'head',
-      ignoreWhitespace: false,
-      relevant: () => true,
-    });
-    expect(changes.lines.size).toBe(0);
-    expect(changes.skipped).toEqual([]);
-  });
-
-  it('returns nothing without reading the diff when the range has no commits', async () => {
-    const git = fakeGit({ 'rev-list --first-parent head..head': '' });
-    const changes = await collectChanges(git, {
-      base: 'head',
-      head: 'head',
-      ignoreWhitespace: true,
-      relevant: () => true,
-    });
-    expect(changes).toEqual({ lines: new Map(), skipped: [] });
-    expect(git.calls).toHaveLength(1);
+  it('charges a commit that names a revert of an unknown commit', async () => {
+    setup();
+    repo.write('a.js', `${TEN}restored();\n`);
+    repo.commit(`Revert "feat: x"\n\nThis reverts commit ${'e'.repeat(40)}.`);
+    expect((await collect()).lines).toEqual({ 'a.js': [{ line: 11, text: 'restored();' }] });
   });
 });
