@@ -1,6 +1,6 @@
 {
   "name": "delta-coverage",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Gate a push or a pull request on the coverage of the lines it changes",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
