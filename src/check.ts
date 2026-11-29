@@ -13,7 +13,7 @@ import { readSources } from '@/git/sources';
 import { keepCode } from '@/source/comments';
 import { loadConfig } from '@/config/load';
 import { mergeOptions, validateOptions, STAMP_BY_MODE, type CheckOptions } from '@/config/options';
-import { locateReport, loadReport, type ReportFormat } from '@/report/load';
+import { locateReport, loadReport, outsideNote, type ReportFormat } from '@/report/load';
 import { resolveProject, measuredGlobs } from '@/measure/project';
 import { createMeasuredSet } from '@/measure/measured';
 import { readStamp, verifyStamp, STAMP_FILE } from '@/stamp/stamp';
@@ -43,7 +43,9 @@ export interface CheckResult {
   message?: string;
   targets: TargetResult[];
   skipped: SkippedRef[];
-  report?: { file: string; format: ReportFormat; note?: string };
+  report?: { file: string; format: ReportFormat };
+  /** Lines about the report that hold for every target. */
+  notes?: string[];
   threshold?: number;
   /** Where the globs for files that should be measured came from, if anywhere. */
   measuredSet?: string;
@@ -96,9 +98,12 @@ async function check(input: RunOptions): Promise<CheckResult> {
   if (resolution.targets.length === 0) return result;
 
   const location = locateReport({ cwd, ...options });
-  result.report = location;
+  result.report = { file: location.file, format: location.format };
+  result.notes = location.note ? [location.note] : [];
   const project = resolveProject(cwd, root, options);
   const report = loadReport(location, { roots: project.roots, sourceRoot: project.rel });
+  const outside = outsideNote(report.outside);
+  if (outside) result.notes.push(outside);
 
   const policy = options.stamp ?? STAMP_BY_MODE[options.mode];
   if (policy !== 'ignore') {

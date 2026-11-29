@@ -103,7 +103,7 @@ describe('renderText', () => {
           status: 'pass',
           exitCode: 0,
           targets: [one, two],
-          report: { file: 'c/coverage-final.json', format: 'istanbul', note: 'Read the JSON' },
+          notes: ['Read the JSON'],
         }),
       ).out,
     ).toEqual([

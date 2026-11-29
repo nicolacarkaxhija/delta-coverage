@@ -82,6 +82,8 @@ export function locateReport(query: ReportQuery): ReportLocation {
 export interface LoadedReport {
   model: CoverageModel;
   sha256: string;
+  /** Report paths that map outside the repository: how many, and the first. */
+  outside: { count: number; example?: string };
 }
 
 /** Reads a report into the coverage model, keyed by repository relative path. */
@@ -90,12 +92,30 @@ export function loadReport(location: ReportLocation, context: PathContext): Load
   const files = READERS[location.format](bytes.toString('utf8'));
   if (files.length === 0) throw cannotJudge(`the coverage report ${location.file} lists no files`);
   const model: CoverageModel = new Map();
+  const outside: LoadedReport['outside'] = { count: 0 };
   for (const file of files) {
     const key = toRepoPath(file.path, context);
-    if (key === null) continue;
+    if (key === null) {
+      outside.count += 1;
+      outside.example ??= file.path;
+      continue;
+    }
     const known = model.get(key);
     if (known) mergeInto(known, file);
     else model.set(key, { lines: file.lines, branches: file.branches });
   }
-  return { model, sha256: sha256(bytes) };
+  if (model.size === 0) {
+    throw cannotJudge(
+      `no file in the coverage report lies inside this repository, for example ${outside.example}; run the tests in this working tree`,
+    );
+  }
+  return { model, sha256: sha256(bytes), outside };
+}
+
+/** One line about the report paths that were ignored, if any. */
+export function outsideNote(outside: LoadedReport['outside']): string | undefined {
+  const { count, example } = outside;
+  if (count === 0) return undefined;
+  const [noun, verb, was] = count === 1 ? ['path', 'lies', 'was'] : ['paths', 'lie', 'were'];
+  return `${count} report ${noun} ${verb} outside this repository and ${was} ignored, for example ${example}`;
 }

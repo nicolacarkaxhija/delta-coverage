@@ -38,6 +38,16 @@ function fileLines(file: FileVerdict): string[] {
   return out;
 }
 
+const LISTED = 5;
+
+/** Names the first few items; the JSON output carries the full list. */
+function listed(items: string[]): string {
+  const head = items.slice(0, LISTED).join(', ');
+  return items.length > LISTED
+    ? `${head} and ${items.length - LISTED} more (--json lists all)`
+    : head;
+}
+
 function ratio(part: number, total: number, noun: string): string {
   return `${part} of ${total} ${noun}`;
 }
@@ -49,7 +59,7 @@ function targetLines(target: TargetResult, threshold: string): string[] {
     out.push(
       `Warning: not in the coverage report though they should be: ${target.warnings.join(', ')}`,
     );
-  if (target.notMeasured.length > 0) out.push(`Not measured: ${target.notMeasured.join(', ')}`);
+  if (target.notMeasured.length > 0) out.push(`Not measured: ${listed(target.notMeasured)}`);
   if (target.notJudged > 0)
     out.push(
       `${target.notJudged} changed line${target.notJudged === 1 ? '' : 's'} not judged: lcov has no statement ranges or branch locations; add the json reporter`,
@@ -67,7 +77,7 @@ export function renderText(result: CheckResult): { out: string[]; err: string[] 
     return { out: [], err: [`delta-coverage: cannot judge: ${result.message}`] };
   if (result.status === 'usage-error')
     return { out: [], err: [`delta-coverage: ${result.message}; see delta-coverage --help`] };
-  const out: string[] = result.report?.note ? [result.report.note] : [];
+  const out: string[] = [...(result.notes ?? [])];
   result.skipped.forEach((s) => out.push(`Skipped ${s.ref}: ${s.reason}`));
   if (result.targets.length === 0) out.push('PASS: nothing to judge');
   const threshold = result.threshold ?? 100;

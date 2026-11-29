@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { AUTO_DETECT, loadReport, locateReport, sha256 } from '@/report/load';
+import { AUTO_DETECT, loadReport, locateReport, outsideNote, sha256 } from '@/report/load';
 import { tempDir } from '../../support/repo';
 
 const ISTANBUL = (file: string) =>
@@ -100,5 +100,17 @@ describe('loadReport', () => {
     expect(() =>
       loadReport({ file: path.join(dir, 'empty.json'), format: 'istanbul' }, context),
     ).toThrow('lists no files');
+  });
+});
+
+describe('outsideNote', () => {
+  it('says nothing when every path maps, and counts and names one otherwise', () => {
+    expect(outsideNote({ count: 0 })).toBeUndefined();
+    expect(outsideNote({ count: 1, example: '/x/a.js' })).toBe(
+      '1 report path lies outside this repository and was ignored, for example /x/a.js',
+    );
+    expect(outsideNote({ count: 3, example: '/x/a.js' })).toBe(
+      '3 report paths lie outside this repository and were ignored, for example /x/a.js',
+    );
   });
 });
