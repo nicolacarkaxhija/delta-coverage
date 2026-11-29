@@ -1,4 +1,4 @@
-import { Readable } from 'stream';
+import { PassThrough, Readable } from 'stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main, readAll, run } from '@/cli/main';
 import { HELP } from '@/cli/help';
@@ -71,6 +71,21 @@ describe('readAll', () => {
     expect(await readAll(Readable.from([Buffer.from('a b'), Buffer.from(' c')]))).toBe('a b c');
     expect(await readAll(Object.assign(Readable.from(['x']), { isTTY: true }))).toBe('');
   });
+
+  it('gives up on a pipe that stays silent, keeps what arrived before a stall, and releases the stream', async () => {
+    const silent = new PassThrough();
+    expect(await readAll(silent, 20)).toBe('');
+    expect(silent.destroyed).toBe(true);
+    const stalled = new PassThrough();
+    stalled.write('partial');
+    expect(await readAll(stalled, 20)).toBe('partial');
+  });
+
+  it('reports a stream error as no input', async () => {
+    const broken = new PassThrough();
+    setImmediate(() => broken.destroy(new Error('closed')));
+    expect(await readAll(broken, 1000)).toBe('');
+  });
 });
 
 describe('run', () => {
@@ -99,7 +114,7 @@ describe('run', () => {
     expect([written.length, process.exitCode]).toEqual([1, 3]);
   });
 
-  it('reads standard input in pre-push mode', async () => {
+  it('reads standard input in pre-push mode and refuses empty input', async () => {
     const written: string[] = [];
     vi.spyOn(process, 'cwd').mockReturnValue(makeRepo().dir);
     vi.spyOn(process, 'argv', 'get').mockReturnValue([
@@ -111,10 +126,15 @@ describe('run', () => {
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(
       Readable.from(['\n']) as unknown as typeof process.stdin,
     );
-    vi.spyOn(process.stdout, 'write').mockImplementation(
+    vi.spyOn(process.stderr, 'write').mockImplementation(
       (chunk) => written.push(String(chunk)) > 0,
     );
     await run();
-    expect([written, process.exitCode]).toEqual([['PASS: nothing to judge\n'], 0]);
+    expect([written, process.exitCode]).toEqual([
+      [
+        "delta-coverage: cannot judge: no pre-push input; the hook runner did not pass git's standard input to the check\n",
+      ],
+      2,
+    ]);
   });
 });

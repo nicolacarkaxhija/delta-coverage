@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'child_process';
+import { execFileSync, spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -10,15 +10,14 @@ const BOX = PACK.replace(
   'function box(p) {\n  return { box: p };\n}\n\nmodule.exports = { box: box,',
 );
 
-function withHook(): Project {
+const CLI = path.join(ROOT, 'bin', 'cli.js');
+
+function withHook(command = `exec node "${CLI}" check --mode pre-push`): Project {
   const p = makeProject('nyc');
   const hooks = path.join(p.dir, '.git', 'hooks');
   fs.mkdirSync(hooks, { recursive: true });
   const hook = path.join(hooks, 'pre-push');
-  fs.writeFileSync(
-    hook,
-    `#!/bin/sh\nexec node "${path.join(ROOT, 'bin', 'cli.js')}" check --mode pre-push --remote "$1"\n`,
-  );
+  fs.writeFileSync(hook, `#!/bin/sh\n${command}\n`);
   fs.chmodSync(hook, 0o755);
   p.git('config', 'core.hooksPath', hooks);
   p.git('checkout', '-q', '-b', 'feature/clean', 'main');
@@ -78,5 +77,26 @@ describe('a real pre-push hook running the built CLI', () => {
     const run = push(p, 'origin', 'feature/untested');
     expect(run.code).not.toBe(0);
     expect(run.output).toContain('lib/pack.js:19 not covered');
+  });
+
+  it('PP09b blocks a push whose hook drops standard input', async () => {
+    const p = withHook(`node "${CLI}" check --mode pre-push < /dev/null`);
+    await p.test();
+    const run = push(p, 'origin', 'feature/untested');
+    expect(run.code).not.toBe(0);
+    expect(run.output).toContain("the hook runner did not pass git's standard input to the check");
+  });
+
+  it('RUN01 gives up quickly on a standard input that is never written or closed', async () => {
+    const p = withHook();
+    const started = Date.now();
+    const child = spawn('node', [CLI, 'check', '--mode', 'pre-push'], { cwd: p.dir });
+    let err = '';
+    child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
+    const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
+    expect(code).toBe(2);
+    expect(err).toContain('no pre-push input');
+    expect(Date.now() - started).toBeLessThan(10000);
+    child.stdin.destroy();
   });
 });
