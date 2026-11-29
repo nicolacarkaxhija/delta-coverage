@@ -1,11 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { EXIT, exitCodeOf, usageError, toError, type ExitCode } from '@/errors';
-import { createGitRunner } from '@/git/runner';
+import { createGitRunner, repositoryRoot } from '@/git/runner';
+import { resolveProject, measuredGlobs } from '@/measure/project';
+import { createLoadable } from '@/measure/loadable';
 import { loadConfig } from '@/config/load';
 import { mergeOptions, validateOptions, type CheckOptions } from '@/config/options';
 import { AUTO_DETECT, locateReport } from '@/report/load';
-import { repositoryRoot } from '@/check';
 import { createStamp, STAMP_FILE, type Stamp } from '@/stamp/stamp';
 
 export interface StampOptions extends Partial<
@@ -46,12 +47,22 @@ async function stamp(input: StampOptions): Promise<StampResult> {
   );
   const files = reportFiles(cwd, options);
   const stampDir = path.dirname(files[0]);
+  const project = resolveProject(cwd, root, options);
+  const globs = measuredGlobs(project, options);
+  const loadable = createLoadable({
+    projectDir: project.rel,
+    include: globs.include,
+    exclude: globs.exclude,
+    tests: options.tests,
+    extensions: options.loadableExtensions,
+  });
   const value = await createStamp(createGitRunner(root), {
     repoRoot: root,
     stampDir,
     reportFiles: files,
     testExitCode: exitCode as number,
     complete,
+    loadable,
   });
   const file = path.join(stampDir, STAMP_FILE);
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);

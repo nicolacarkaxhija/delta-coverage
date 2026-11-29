@@ -12,6 +12,8 @@ export interface Stamp {
   head: string;
   clean: boolean;
   dirtyDiffSha256: string | null;
+  /** Untracked files a test run could load; any of them makes the tree dirty. */
+  untracked?: string[];
   reports: Array<{ path: string; sha256: string }>;
   testExitCode: number;
   complete: boolean;
@@ -24,6 +26,23 @@ export interface StampInput {
   reportFiles: string[];
   testExitCode: number;
   complete: boolean;
+  /** True for an untracked file a test run could load. */
+  loadable: (file: string) => boolean;
+}
+
+/** Splits `git status --porcelain -z` into changed tracked paths and untracked paths. */
+export function parseStatus(status: string): { tracked: string[]; untracked: string[] } {
+  const tracked: string[] = [];
+  const untracked: string[] = [];
+  const entries = status.split('\0').filter(Boolean);
+  for (let i = 0; i < entries.length; i += 1) {
+    const code = entries[i].slice(0, 2);
+    const file = entries[i].slice(3);
+    if (code === '??') untracked.push(file);
+    else tracked.push(file);
+    if (/[RC]/.test(code)) i += 1;
+  }
+  return { tracked, untracked };
 }
 
 function posixRelative(from: string, to: string): string {
@@ -32,7 +51,7 @@ function posixRelative(from: string, to: string): string {
 
 /** Builds a stamp for the current HEAD and working tree; git runs at the repository root. */
 export async function createStamp(git: GitRunner, input: StampInput): Promise<Stamp> {
-  const { repoRoot, stampDir, reportFiles, testExitCode, complete } = input;
+  const { repoRoot, stampDir, reportFiles, testExitCode, complete, loadable } = input;
   const head = (await git.run(['rev-parse', 'HEAD'])).trim();
   const dirRel = posixRelative(repoRoot, stampDir);
   const own =
@@ -40,14 +59,10 @@ export async function createStamp(git: GitRunner, input: StampInput): Promise<St
       ? [dirRel]
       : [...reportFiles, path.join(stampDir, STAMP_FILE)].map((f) => posixRelative(repoRoot, f));
   const scope = ['--', '.', ...own.map((p) => `:(exclude)${p}`)];
-  const status = await git.run([
-    'status',
-    '--porcelain',
-    '-z',
-    '--untracked-files=normal',
-    ...scope,
-  ]);
-  const clean = status === '';
+  const status = await git.run(['status', '--porcelain', '-z', '--untracked-files=all', ...scope]);
+  const changed = parseStatus(status);
+  const untracked = changed.untracked.filter(loadable);
+  const clean = changed.tracked.length === 0 && untracked.length === 0;
   const dirtyDiffSha256 = clean
     ? null
     : sha256(status + (await git.run(['diff', 'HEAD', '--binary', ...scope])));
@@ -55,7 +70,7 @@ export async function createStamp(git: GitRunner, input: StampInput): Promise<St
     path: posixRelative(stampDir, file),
     sha256: sha256(fs.readFileSync(file)),
   }));
-  return { schema: 1, head, clean, dirtyDiffSha256, reports, testExitCode, complete };
+  return { schema: 1, head, clean, dirtyDiffSha256, untracked, reports, testExitCode, complete };
 }
 
 /** Reads a stamp file; null when there is none. */
@@ -102,10 +117,16 @@ export function verifyStamp(stamp: Stamp | null, check: StampCheck): void {
       `the report was made at ${stamp.head.slice(0, 12)} but ${other.ref} is at ${other.head.slice(0, 12)}; check out ${other.ref}, then ${remedy}`,
     );
   }
-  if (!stamp.clean)
+  if (!stamp.clean) {
+    const files = stamp.untracked ?? [];
+    const named =
+      files.length === 0
+        ? ''
+        : ` (untracked: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''})`;
     throw cannotJudge(
-      `the report was made with uncommitted changes; commit or stash them, then ${remedy}`,
+      `the report was made with uncommitted changes${named}; commit or stash them, then ${remedy}`,
     );
+  }
   if (stamp.testExitCode !== 0) {
     throw cannotJudge(
       `the test run that made the report failed with exit ${stamp.testExitCode}; fix it, then ${remedy}`,

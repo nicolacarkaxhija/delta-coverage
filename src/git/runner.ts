@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { cannotJudge } from '@/errors';
 
 export interface RunOptions {
   /** Written to git's standard input. */
@@ -38,4 +39,13 @@ export function createGitRunner(cwd: string, binary = 'git'): GitRunner {
       });
     },
   };
+}
+
+/** The repository root of a directory, as git spells it. */
+export async function repositoryRoot(cwd: string): Promise<string> {
+  try {
+    return (await createGitRunner(cwd).run(['rev-parse', '--show-toplevel'])).trim();
+  } catch {
+    throw cannotJudge(`${cwd} is not inside a git repository`);
+  }
 }

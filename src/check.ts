@@ -1,7 +1,6 @@
-import * as fs from 'fs';
 import * as path from 'path';
-import { EXIT, exitCodeOf, cannotJudge, usageError, toError, type ExitCode } from '@/errors';
-import { createGitRunner, type GitRunner } from '@/git/runner';
+import { EXIT, exitCodeOf, cannotJudge, toError, type ExitCode } from '@/errors';
+import { createGitRunner, repositoryRoot, type GitRunner } from '@/git/runner';
 import {
   resolveBranch,
   resolveCi,
@@ -15,7 +14,7 @@ import { keepCode } from '@/source/comments';
 import { loadConfig } from '@/config/load';
 import { mergeOptions, validateOptions, STAMP_BY_MODE, type CheckOptions } from '@/config/options';
 import { locateReport, loadReport, type ReportFormat } from '@/report/load';
-import { readToolConfig } from '@/measure/tool-config';
+import { resolveProject, measuredGlobs } from '@/measure/project';
 import { createMeasuredSet } from '@/measure/measured';
 import { readStamp, verifyStamp, STAMP_FILE } from '@/stamp/stamp';
 import { judge, type Verdict } from '@/verdict/verdict';
@@ -51,15 +50,6 @@ export interface CheckResult {
   error?: Error;
 }
 
-/** The repository root of a directory, as git spells it. */
-export async function repositoryRoot(cwd: string): Promise<string> {
-  try {
-    return (await createGitRunner(cwd).run(['rev-parse', '--show-toplevel'])).trim();
-  } catch {
-    throw cannotJudge(`${cwd} is not inside a git repository`);
-  }
-}
-
 const NO_INPUT =
   "no pre-push input; the hook runner did not pass git's standard input to the check";
 
@@ -89,10 +79,6 @@ async function codeOnly(git: GitRunner, head: string, changes: ChangeSet): Promi
   return kept;
 }
 
-function posixRelative(from: string, to: string): string {
-  return path.relative(from, to).split(path.sep).join('/');
-}
-
 async function check(input: RunOptions): Promise<CheckResult> {
   const { cwd = process.cwd(), config, prePushInput = '', ...rest } = input;
   const flags = validateOptions(rest, 'in the options');
@@ -111,14 +97,8 @@ async function check(input: RunOptions): Promise<CheckResult> {
 
   const location = locateReport({ cwd, ...options });
   result.report = location;
-  const projectDir = options.sourceRoot
-    ? path.resolve(cwd, options.sourceRoot)
-    : path.dirname(path.resolve(cwd, options.coverageDir));
-  if (!fs.existsSync(projectDir))
-    throw usageError(`sourceRoot ${options.sourceRoot} does not exist`);
-  const roots = [...new Set([root, fs.realpathSync(root)])];
-  const projectRel = posixRelative(fs.realpathSync(root), fs.realpathSync(projectDir));
-  const report = loadReport(location, { roots, sourceRoot: projectRel });
+  const project = resolveProject(cwd, root, options);
+  const report = loadReport(location, { roots: project.roots, sourceRoot: project.rel });
 
   const policy = options.stamp ?? STAMP_BY_MODE[options.mode];
   if (policy !== 'ignore') {
@@ -133,14 +113,12 @@ async function check(input: RunOptions): Promise<CheckResult> {
     }
   }
 
-  const tool = options.include ? null : readToolConfig(projectDir);
-  result.measuredSet = options.include ? 'include in the delta coverage config' : tool?.source;
+  const globs = measuredGlobs(project, options);
+  result.measuredSet = globs.source;
   const classify = createMeasuredSet({
     reported: new Set(report.model.keys()),
-    projectDir: projectRel,
-    include: options.include ?? tool?.include,
-    exclude: [...(tool?.exclude ?? []), ...(options.exclude ?? [])],
-    extension: tool?.extension,
+    projectDir: project.rel,
+    ...globs,
   });
 
   for (const target of resolution.targets) {

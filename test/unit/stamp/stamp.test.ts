@@ -1,7 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { createStamp, readStamp, verifyStamp, STAMP_FILE, type Stamp } from '@/stamp/stamp';
+import {
+  createStamp,
+  parseStatus,
+  readStamp,
+  verifyStamp,
+  STAMP_FILE,
+  type Stamp,
+} from '@/stamp/stamp';
 import { createGitRunner } from '@/git/runner';
 import { sha256 } from '@/report/load';
 import { makeRepo, tempDir } from '../../support/repo';
@@ -35,12 +42,14 @@ describe('createStamp', () => {
       reportFiles: [path.join(repo.dir, 'coverage', 'lcov.info')],
       testExitCode: 0,
       complete: true,
+      loadable: () => true,
     });
     expect(stamp).toEqual({
       schema: 1,
       head,
       clean: true,
       dirtyDiffSha256: null,
+      untracked: [],
       reports: [{ path: 'lcov.info', sha256: sha256('SF:a\nend_of_record\n') }],
       testExitCode: 0,
       complete: true,
@@ -58,14 +67,30 @@ describe('createStamp', () => {
       reportFiles: [path.join(repo.dir, 'lcov.info')],
       testExitCode: 1,
       complete: false,
+      loadable: (file: string) => file.endsWith('.js'),
     };
+    repo.write('scratch/notes.txt', 'n\n');
     expect((await createStamp(createGitRunner(repo.dir), input)).clean).toBe(true);
+    repo.write('scratch/extra.js', 'x\n');
+    expect(await createStamp(createGitRunner(repo.dir), input)).toMatchObject({
+      clean: false,
+      untracked: ['scratch/extra.js'],
+    });
     repo.write('a.txt', 'b\n');
     const dirty = await createStamp(createGitRunner(repo.dir), input);
     expect([dirty.clean, dirty.dirtyDiffSha256]).toEqual([
       false,
       expect.stringMatching(/^[0-9a-f]{64}$/),
     ]);
+  });
+});
+
+describe('parseStatus', () => {
+  it('splits changed tracked paths from untracked ones and skips the source of a rename', () => {
+    expect(parseStatus(' M a.js\0R  new.js\0old.js\0?? b.js\0A  c.js\0')).toEqual({
+      tracked: ['a.js', 'new.js', 'c.js'],
+      untracked: ['b.js'],
+    });
   });
 });
 
@@ -112,6 +137,14 @@ describe('verifyStamp', () => {
       [
         { ...GOOD, clean: false },
         'the report was made with uncommitted changes; commit or stash them, then run the tests',
+      ],
+      [
+        { ...GOOD, clean: false, untracked: ['a.js'] },
+        'the report was made with uncommitted changes (untracked: a.js); commit or stash them',
+      ],
+      [
+        { ...GOOD, clean: false, untracked: ['1', '2', '3', '4', '5', '6'] },
+        '(untracked: 1, 2, 3, 4, 5 and 1 more)',
       ],
       [
         { ...GOOD, testExitCode: 1 },

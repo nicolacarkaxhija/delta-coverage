@@ -27,6 +27,8 @@ export interface CheckOptions {
   ignoreWhitespace: boolean;
   testCommand?: string;
   onEmptyInput: EmptyInputPolicy;
+  tests?: string[];
+  loadableExtensions?: string[];
 }
 
 type Kind = 'string' | 'number' | 'boolean' | 'list' | readonly string[];
@@ -51,6 +53,8 @@ export const SCHEMA: Readonly<Record<keyof CheckOptions, Kind>> = {
   ignoreWhitespace: 'boolean',
   testCommand: 'string',
   onEmptyInput: ['cannot-judge', 'pass'],
+  tests: 'list',
+  loadableExtensions: 'list',
 };
 
 export const DEFAULTS: CheckOptions = {
