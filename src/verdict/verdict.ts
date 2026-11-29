@@ -2,7 +2,6 @@ import type { ChangeSet } from '@/git/changes';
 import type { AddedLine } from '@/git/diff';
 import type { CoverageModel, FileCoverage } from '@/report/model';
 import type { Measurement } from '@/measure/measured';
-import { isCodeLine } from '@/verdict/code-line';
 
 export type MissingPolicy = 'fail' | 'warn' | 'skip';
 
@@ -132,7 +131,7 @@ export function judge(
   };
   for (const [file, added] of [...changes].sort((x, y) => x[0].localeCompare(y[0]))) {
     const kind = classify(file);
-    const code = added.filter((l) => isCodeLine(l.text));
+    const code = added;
     let result: FileVerdict;
     if (kind === 'measured') {
       result = judgeMeasured(file, code, model.get(file) as FileCoverage, rules);

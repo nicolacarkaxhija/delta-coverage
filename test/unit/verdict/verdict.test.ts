@@ -36,11 +36,11 @@ const byName = (kinds: Record<string, Measurement>) => (file: string) =>
   kinds[file] ?? 'unmeasured';
 
 describe('judge', () => {
-  it('charges only executable code lines and the branch arms on changed lines', () => {
+  it('charges the changed lines the report records and the branch arms on them', () => {
     const model: CoverageModel = new Map([
       ['a.js', coverage({ 1: 1, 2: 0, 4: 0 }, { 1: [1, 0], 3: [0] })],
     ]);
-    const changes = changed({ 'a.js': [1, 2, 3, [4, '  // only a comment']] });
+    const changes = changed({ 'a.js': [1, 2, 3, 5] });
     const verdict = judge(changes, model, byName({ 'a.js': 'measured' }), STRICT);
     expect(verdict).toEqual({
       passed: false,
@@ -157,7 +157,6 @@ describe('judge', () => {
       changed({
         'new.js': [
           [1, 'x();'],
-          [2, ''],
           [3, 'y();'],
         ],
       }),

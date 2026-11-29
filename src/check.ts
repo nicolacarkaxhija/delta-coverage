@@ -9,7 +9,9 @@ import {
   type Resolution,
   type SkippedRef,
 } from '@/git/range';
-import { collectChanges } from '@/git/changes';
+import { collectChanges, type ChangeSet } from '@/git/changes';
+import { readSources } from '@/git/sources';
+import { keepCode } from '@/source/comments';
 import { loadConfig } from '@/config/load';
 import { mergeOptions, validateOptions, STAMP_BY_MODE, type CheckOptions } from '@/config/options';
 import { locateReport, loadReport, type ReportFormat } from '@/report/load';
@@ -76,6 +78,17 @@ async function resolveTargets(
   return resolveBranch(git, settings);
 }
 
+/** Drops changed lines that hold only comments or whitespace in the file at head. */
+async function codeOnly(git: GitRunner, head: string, changes: ChangeSet): Promise<ChangeSet> {
+  const sources = await readSources(git, head, [...changes.keys()]);
+  const kept: ChangeSet = new Map();
+  for (const [file, lines] of changes) {
+    const left = keepCode(lines, sources.get(file));
+    if (left.length > 0) kept.set(file, left);
+  }
+  return kept;
+}
+
 function posixRelative(from: string, to: string): string {
   return path.relative(from, to).split(path.sep).join('/');
 }
@@ -137,7 +150,8 @@ async function check(input: RunOptions): Promise<CheckResult> {
       ignoreWhitespace: options.ignoreWhitespace,
       relevant: (file) => classify(file) !== 'unmeasured',
     });
-    const verdict = judge(changes.lines, report.model, classify, {
+    const code = await codeOnly(git, target.head, changes.lines);
+    const verdict = judge(code, report.model, classify, {
       ...options,
       statementRanges: location.format === 'istanbul',
     });

@@ -38,7 +38,7 @@ const REVERTS = /This reverts commit ([0-9a-f]{7,64})/;
 
 async function patchId(git: GitRunner, from: string, to: string): Promise<string> {
   const diff = await git.run(['diff', '--no-color', '--no-ext-diff', from, to]);
-  return (await git.run(['patch-id', '--stable'], diff)).split(' ')[0];
+  return (await git.run(['patch-id', '--stable'], { input: diff })).split(' ')[0];
 }
 
 /** Own commits that say they revert a commit and undo exactly its change. */
