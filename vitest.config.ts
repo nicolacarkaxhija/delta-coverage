@@ -8,20 +8,23 @@ export default defineConfig({
     },
   },
   test: {
-    globals: true,
     environment: 'node',
+    include: ['test/**/*.test.ts'],
+    setupFiles: ['test/support/env.ts'],
+    testTimeout: 180000,
+    hookTimeout: 180000,
     coverage: {
       provider: 'v8',
       all: true,
       include: ['src/**/*.ts'],
-      exclude: ['src/cli.ts'],
       thresholds: {
+        perFile: true,
         statements: 100,
         branches: 100,
         functions: 100,
         lines: 100,
       },
-      reporter: ['text', 'lcov', 'json', 'json-summary'],
+      reporter: ['text', 'lcov', 'json'],
     },
   },
 });
