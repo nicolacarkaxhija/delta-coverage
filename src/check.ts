@@ -66,7 +66,7 @@ async function resolveTargets(
   options: CheckOptions,
   input: RunOptions['prePushInput'],
 ): Promise<Resolution> {
-  const settings = { remote: options.remote, target: options.target };
+  const settings = { remote: options.remote, target: options.target, targets: options.targets };
   if (options.mode === 'ci') return resolveCi(git, options.base, options.head);
   if (options.mode === 'pre-push') {
     const text = typeof input === 'function' ? await input() : (input as string);

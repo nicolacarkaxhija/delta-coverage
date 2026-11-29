@@ -32,6 +32,7 @@ export const FLAGS: Readonly<Record<string, Flag>> = {
   head: { key: 'head', kind: 'string', commands: CHECK },
   remote: { key: 'remote', kind: 'string', commands: CHECK },
   target: { key: 'target', kind: 'string', commands: CHECK },
+  targets: { key: 'targets', kind: 'list', commands: CHECK },
   'coverage-dir': { key: 'coverageDir', kind: 'string', commands: BOTH },
   report: { key: 'report', kind: 'string', commands: BOTH },
   format: { key: 'format', kind: 'string', commands: BOTH },

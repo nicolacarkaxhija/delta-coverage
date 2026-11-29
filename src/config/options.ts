@@ -13,6 +13,7 @@ export interface CheckOptions {
   head?: string;
   remote: string;
   target?: string;
+  targets?: string[];
   coverageDir: string;
   report?: string;
   format: ReportFormat | 'auto';
@@ -36,6 +37,7 @@ export const SCHEMA: Readonly<Record<keyof CheckOptions, Kind>> = {
   head: 'string',
   remote: 'string',
   target: 'string',
+  targets: 'list',
   coverageDir: 'string',
   report: 'string',
   format: ['auto', 'istanbul', 'lcov'],

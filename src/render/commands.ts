@@ -1,6 +1,6 @@
 import type { CheckOptions } from '@/config/options';
 
-const RANGE_KEYS = new Set(['mode', 'base', 'head', 'remote', 'target']);
+const RANGE_KEYS = new Set(['mode', 'base', 'head', 'remote', 'target', 'targets']);
 
 /** Quotes a value for a POSIX shell when it needs it. */
 export function shellQuote(value: string): string {

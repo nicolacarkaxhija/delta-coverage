@@ -7,6 +7,7 @@ Check options (each also works as a key in .deltarc.json):
   --base <rev> --head <rev>           the range, in ci mode
   --remote <name>                     remote of the pushed or compared branch (default origin)
   --target <branch>                   integration branch on the remote (default its HEAD branch)
+  --targets <pattern>                 further integration lines on the remote, such as 'release/*'
   --coverage-dir <dir>                where to look for a report (default coverage)
   --report <file>                     the report to read, instead of looking
   --format <auto|istanbul|lcov>       report format (default auto)
