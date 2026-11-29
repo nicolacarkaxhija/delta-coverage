@@ -101,6 +101,7 @@ describe('run', () => {
 
   it('reads standard input in pre-push mode', async () => {
     const written: string[] = [];
+    vi.spyOn(process, 'cwd').mockReturnValue(makeRepo().dir);
     vi.spyOn(process, 'argv', 'get').mockReturnValue([
       'node',
       'delta-coverage',
