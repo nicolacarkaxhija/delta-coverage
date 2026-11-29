@@ -1,19 +1,9 @@
-import { loadConfig } from '@/config/loader';
-import { runEngine } from '@/core/engine';
-import { gitProvider } from '@/providers/git';
-import { coverageProvider } from '@/providers/coverage';
-import { noopLogger, makeLogger } from '@/utils/logger';
-import type { DeltaOptions, DeltaReport } from '@/types';
-
-export type { DeltaOptions, DeltaReport, FileResult } from '@/types';
-
-/**
- * Main programmatic entry point.
- * Merges options with config file values and runs the coverage check engine.
- */
-export async function runDeltaCheck(options: Partial<DeltaOptions> = {}): Promise<DeltaReport> {
-  const fileConfig = await loadConfig(options.cwd);
-  const merged: DeltaOptions = { ...fileConfig, ...options } as DeltaOptions;
-  const log = merged.log ?? (merged.debug ? makeLogger(true) : noopLogger);
-  return runEngine(merged, { git: gitProvider, coverage: coverageProvider, log });
-}
+export { runDeltaCheck } from '@/check';
+export type { RunOptions, CheckResult, CheckStatus, TargetResult } from '@/check';
+export { writeStamp } from '@/stamp/write';
+export type { StampOptions, StampResult } from '@/stamp/write';
+export type { Stamp } from '@/stamp/stamp';
+export type { CheckOptions, Mode, StampPolicy } from '@/config/options';
+export type { Verdict, FileVerdict, UntakenBranch, MissingPolicy } from '@/verdict/verdict';
+export type { SkippedRef } from '@/git/range';
+export { EXIT } from '@/errors';
